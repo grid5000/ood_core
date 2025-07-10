@@ -1,0 +1,141 @@
+{
+  "12": {
+    "type": "default",
+    "resource_id": "12",
+    "host": "prod-2.metz.fake9999.fr",
+    "cpu": 6,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": null,
+    "state": "Alive"
+  },
+  "9": {
+    "type": "default",
+    "resource_id": "9",
+    "host": "prod-1.metz.fake9999.fr",
+    "cpu": 5,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": null,
+    "state": "Alive"
+  },
+  "1": {
+    "type": "default",
+    "resource_id": "1",
+    "host": "fcm-1.metz.fake9999.fr",
+    "cpu": 1,
+    "cpu_count": null,
+    "gpu": 1,
+    "gpu_count": 2,
+    "state": "Alive"
+  },
+  "2": {
+    "type": "default",
+    "resource_id": "2",
+    "host": "fcm-1.metz.fake9999.fr",
+    "cpu": 1,
+    "cpu_count": null,
+    "gpu": 2,
+    "gpu_count": 2,
+    "state": "Alive"
+  },
+  "3": {
+    "type": "default",
+    "resource_id": "3",
+    "host": "fcm-2.metz.fake9999.fr",
+    "cpu": 2,
+    "cpu_count": null,
+    "gpu": 3,
+    "gpu_count": 2,
+    "state": "Alive"
+  },
+  "11": {
+    "type": "default",
+    "resource_id": "11",
+    "host": "prod-2.metz.fake9999.fr",
+    "cpu": 6,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": null,
+    "state": "Alive"
+  },
+  "5": {
+    "type": "default",
+    "resource_id": "5",
+    "host": "chelou-1.metz.fake9999.fr",
+    "cpu": 3,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": 0,
+    "state": "Suspected"
+  },
+  "7": {
+    "type": "default",
+    "resource_id": "7",
+    "host": "chelou-2.metz.fake9999.fr",
+    "cpu": 4,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": 0,
+    "state": "Suspected"
+  },
+  "6": {
+    "type": "default",
+    "resource_id": "6",
+    "host": "chelou-1.metz.fake9999.fr",
+    "cpu": 3,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": 0,
+    "state": "Suspected"
+  },
+  "4": {
+    "type": "default",
+    "resource_id": "4",
+    "host": "fcm-2.metz.fake9999.fr",
+    "cpu": 2,
+    "cpu_count": null,
+    "gpu": 4,
+    "gpu_count": 2,
+    "state": "Alive"
+  },
+  "10": {
+    "type": "default",
+    "resource_id": "10",
+    "host": "prod-1.metz.fake9999.fr",
+    "cpu": 5,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": null,
+    "state": "Alive"
+  },
+  "8": {
+    "type": "default",
+    "resource_id": "8",
+    "host": "chelou-2.metz.fake9999.fr",
+    "cpu": 4,
+    "cpu_count": null,
+    "gpu": null,
+    "gpu_count": 0,
+    "state": "Suspected"
+  },
+   "17" : {
+      "state" : "Alive",
+      "disk" : "disk1.prod-1",
+      "resource_id" : "17",
+      "gpu_count" : 2,
+      "gpu" : null,
+      "host" : "prod-1.metz.fake9999.fr",
+      "type" : "disk",
+      "cpu" : null
+   },
+   "28" : {
+      "type" : "kavlan",
+      "cpu" : null,
+      "host" : null,
+      "gpu" : null,
+      "state" : "Alive",
+      "gpu_count" : null,
+      "resource_id" : "28"
+   }
+}
