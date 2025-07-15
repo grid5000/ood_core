@@ -29,6 +29,10 @@ class OodCore::Job::Adapters::Oar2
       call('oarstat', '-J')
     end
 
+    def current_time
+      Time.now.to_i
+    end
+
     private
 
     # Call a forked OAR2 command for a given cluster

@@ -1,143 +1,143 @@
 {
-   "10" : {
-      "initial_request" : "oarsub -q default sleep 3600",
-      "launching_directory" : "/home/bob",
-      "owner" : "bob",
-      "array_index" : 1,
-      "start_time" : 1751554600,
-      "scheduled_start" : 1751554600,
-      "dependencies" : [],
-      "command" : "sleep 3600",
-      "reservation" : "None",
-      "types" : [
-         "monitor=prom_.*default_metrics"
-      ],
-      "stderr_file" : "OAR.10.stderr",
-      "exit_code" : null,
-      "assigned_resources" : [
-         11,
-         12
-      ],
-      "submission_time" : 1751554599,
-      "assigned_network_address" : [
-         "prod-2.metz.fake9999.fr"
-      ],
-      "events" : [
-         {
-            "event_id" : 32,
-            "date" : 1751554599,
-            "job_id" : 10,
-            "to_check" : "NO",
-            "description" : "# Filtering out exotic resources (chelou).\n# Set walltime to default (3600 s).",
-            "type" : "ADM_RULES_MSG_OUT"
-         }
-      ],
-      "state" : "Running",
-      "name" : null,
-      "type" : "PASSIVE",
-      "stop_time" : 0,
-      "cpuset_name" : "bob_10",
-      "message" : "FIFO scheduling OK",
-      "resubmit_job_id" : 0,
-      "array_id" : 10,
-      "properties" : "maintenance = 'NO'",
-      "queue" : "default",
-      "project" : "silvergga",
-      "stdout_file" : "OAR.10.stdout",
-      "wanted_resources" : "-l \"{((type = 'default') AND production = 'NO') AND exotic = 'NO'}/host=1,walltime=1:0:0\" ",
-      "id" : 10,
-      "walltime" : 3600
-   },
-   "8" : {
-      "queue" : "p1",
-      "project" : "silvergga",
-      "walltime" : null,
-      "id" : 8,
-      "stdout_file" : "OAR.8.stdout",
-      "wanted_resources" : "-l \"{(type = 'default') AND production = 'YES'}/host=1,walltime=1:0:0\" ",
-      "type" : "PASSIVE",
-      "stop_time" : 0,
-      "message" : "Cannot find enough resources for job 8 yet",
-      "cpuset_name" : "bob_8",
-      "array_id" : 8,
-      "resubmit_job_id" : 0,
-      "properties" : "(nodeset in ('aimelargent') OR nodeset IS NULL) AND maintenance = 'NO'",
-      "dependencies" : [],
-      "stderr_file" : "OAR.8.stderr",
-      "exit_code" : null,
-      "types" : [
-         "monitor=prom_.*default_metrics"
-      ],
-      "command" : "sleep 3600",
-      "reservation" : "None",
-      "submission_time" : 1751554331,
-      "assigned_resources" : [],
-      "name" : null,
-      "state" : "Waiting",
-      "events" : [
-         {
-            "date" : 1751554331,
-            "event_id" : 30,
-            "job_id" : 8,
-            "to_check" : "NO",
-            "type" : "ADM_RULES_MSG_OUT",
-            "description" : "# Setting queue to: p1\n# Set walltime to default (3600 s)."
-         }
-      ],
-      "assigned_network_address" : [],
-      "launching_directory" : "/home/bob",
-      "initial_request" : "oarsub sleep 3600",
-      "owner" : "bob",
-      "array_index" : 1,
-      "start_time" : 0,
-      "scheduled_start" : null
-   },
-   "11" : {
-      "name" : null,
-      "state" : "Running",
-      "events" : [
-         {
-            "event_id" : 36,
-            "date" : 1751554768,
-            "job_id" : 11,
-            "to_check" : "NO",
-            "description" : "# Filtering out exotic resources (chelou).\n# Set walltime to default (3600 s).",
-            "type" : "ADM_RULES_MSG_OUT"
-         }
-      ],
-      "assigned_network_address" : [
-         "fcm-2.metz.fake9999.fr"
-      ],
-      "submission_time" : 1751554768,
-      "assigned_resources" : [
-		  4 
-      ],
-      "exit_code" : null,
-      "stderr_file" : "OAR.11.stderr",
-      "types" : [
-         "monitor=prom_.*default_metrics"
-      ],
-      "reservation" : "None",
-      "command" : "sleep 3600",
-      "dependencies" : [],
-      "scheduled_start" : 1751554779,
-      "start_time" : 1751554779,
-      "array_index" : 1,
-      "owner" : "alice",
-      "launching_directory" : "/home/alice",
-      "initial_request" : "oarsub -l /core=1 sleep 3600",
-      "walltime" : 3600,
-      "id" : 11,
-      "stdout_file" : "OAR.11.stdout",
-      "wanted_resources" : "-l \"{((type = 'default') AND production = 'NO') AND exotic = 'NO'}/core=1,walltime=1:0:0\" ",
-      "project" : "goldgga",
-      "queue" : "default",
-      "properties" : "maintenance = 'NO'",
-      "resubmit_job_id" : 0,
-      "array_id" : 11,
-      "message" : "FIFO scheduling OK",
-      "cpuset_name" : "alice_11",
-      "stop_time" : 0,
-      "type" : "PASSIVE"
-   }
+	"10" : {
+		"initial_request" : "oarsub -q default -n test_job_1 sleep 3600",
+		"launching_directory" : "/home/bob",
+		"owner" : "bob",
+		"array_index" : 1,
+		"start_time" : 1751554600,
+		"scheduled_start" : 1751554600,
+		"dependencies" : [],
+		"command" : "sleep 3600",
+		"reservation" : "None",
+		"types" : [
+			"monitor=prom_.*default_metrics"
+		],
+		"stderr_file" : "OAR.test_job_1.10.stderr",
+		"exit_code" : null,
+		"assigned_resources" : [
+			11,
+			12
+		],
+		"submission_time" : 1751554599,
+		"assigned_network_address" : [
+			"prod-2.metz.fake9999.fr"
+		],
+		"events" : [
+			{
+				"event_id" : 32,
+				"date" : 1751554599,
+				"job_id" : 10,
+				"to_check" : "NO",
+				"description" : "# Filtering out exotic resources (chelou).\n# Set walltime to default (3600 s).",
+				"type" : "ADM_RULES_MSG_OUT"
+			}
+		],
+		"state" : "Running",
+		"name" : "test_job_1",
+		"type" : "PASSIVE",
+		"stop_time" : 0,
+		"cpuset_name" : "bob_10",
+		"message" : "FIFO scheduling OK",
+		"resubmit_job_id" : 0,
+		"array_id" : 10,
+		"properties" : "maintenance = 'NO'",
+		"queue" : "default",
+		"project" : "silvergga",
+		"stdout_file" : "OAR.test_job_1.10.stdout",
+		"wanted_resources" : "-l \"{((type = 'default') AND production = 'NO') AND exotic = 'NO'}/host=1,walltime=1:0:0\" ",
+		"id" : 10,
+		"walltime" : 3600
+	},
+	"8" : {
+		"queue" : "p1",
+		"project" : "silvergga",
+		"walltime" : null,
+		"id" : 8,
+		"stdout_file" : "OAR.8.stdout",
+		"wanted_resources" : "-l \"{(type = 'default') AND production = 'YES'}/host=1,walltime=1:0:0\" ",
+		"type" : "PASSIVE",
+		"stop_time" : 0,
+		"message" : "Cannot find enough resources for job 8 yet",
+		"cpuset_name" : "bob_8",
+		"array_id" : 8,
+		"resubmit_job_id" : 0,
+		"properties" : "(nodeset in ('aimelargent') OR nodeset IS NULL) AND maintenance = 'NO'",
+		"dependencies" : [],
+		"stderr_file" : "OAR.8.stderr",
+		"exit_code" : null,
+		"types" : [
+			"monitor=prom_.*default_metrics"
+		],
+		"command" : "sleep 3600",
+		"reservation" : "None",
+		"submission_time" : 1751554331,
+		"assigned_resources" : [],
+		"name" : null,
+		"state" : "Waiting",
+		"events" : [
+			{
+				"date" : 1751554331,
+				"event_id" : 30,
+				"job_id" : 8,
+				"to_check" : "NO",
+				"type" : "ADM_RULES_MSG_OUT",
+				"description" : "# Setting queue to: p1\n# Set walltime to default (3600 s)."
+			}
+		],
+		"assigned_network_address" : [],
+		"launching_directory" : "/home/bob",
+		"initial_request" : "oarsub sleep 3600",
+		"owner" : "bob",
+		"array_index" : 1,
+		"start_time" : 0,
+		"scheduled_start" : null
+	},
+	"11" : {
+		"assigned_network_address" : [
+			"fcm-2.metz.fake9999.fr"
+		],
+		"cpuset_name" : "alice_11",
+		"wanted_resources" : "-l \"{((type = 'default') AND gpu_count > 0) AND production = 'NO'}/gpu=1,walltime=1:0:0\" ",
+		"name" : "test_job_2",
+		"stdout_file" : "OAR.test_job_2.11.stdout",
+		"launching_directory" : "/home2/vagrant",
+		"events" : [
+			{
+				"to_check" : "NO",
+				"date" : 1751554768,
+				"job_id" : 11,
+				"type" : "ADM_RULES_MSG_OUT",
+				"event_id" : 75,
+				"description" : "# Tie job resource request for GPU to resources with GPU\n# Set walltime to default (3600 s)."
+			}
+		],
+		"exit_code" : null,
+		"resubmit_job_id" : 0,
+		"scheduled_start" : 1751554779,
+		"id" : 11,
+		"start_time" : 1751554779,
+		"dependencies" : [],
+		"types" : [
+			"monitor=prom_.*default_metrics"
+		],
+		"state" : "Finishing",
+		"properties" : "maintenance = 'NO'",
+		"submission_time" : 1751554768,
+		"initial_request" : "oarsub -l /gpu=1 -n test_job_2 sleep 100",
+		"owner" : "alice",
+		"type" : "PASSIVE",
+		"project" : "goldgga",
+		"command" : "sleep 100",
+		"array_index" : 1,
+		"assigned_resources" : [
+			3
+		],
+		"message" : "FIFO scheduling OK",
+		"walltime" : 3600,
+		"queue" : "default",
+		"stderr_file" : "OAR.test_job_2.11.stderr",
+		"stop_time" : 1751554879,
+		"array_id" : 11,
+		"reservation" : "None"
+	}
 }
