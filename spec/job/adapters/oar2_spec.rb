@@ -1,7 +1,112 @@
 require "spec_helper"
 require "ood_core/job/adapters/oar2"
 
+require 'securerandom'
+
+module Oar2Matchers
+  class ToSMatch
+    include RSpec::Matchers::Composable
+
+    def initialize(matcher)
+      @matcher = matcher
+    end
+
+    def matches?(value)
+      values_match?(@matcher, value.to_s)
+    end
+
+    def failure_message
+      ".to_s does not match #{description_of(@matcher)}"
+    end
+
+    def failure_message_when_negated
+      ".to_s matches #{description_of(@matcher)}"
+    end
+
+    def description
+      ".to_s matches #{description_of(@matcher)}"
+    end
+  end
+
+  def to_s_match(matcher)
+    ToSMatch.new(matcher)
+  end
+
+  class PathToFileWithContent
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def initialize(content)
+      @content = content
+      @base_dir = ''
+    end
+
+    def matches?(path)
+      f = (Pathname.new(@base_dir) + path).open(File::RDONLY)
+      file_content = f.read
+      @content_matcher = eq(@content)
+      @content_matcher.matches?(file_content)
+    end
+
+    def failure_message
+      @content_matcher.failure_message
+    end
+
+    def failure_message_when_negated
+      @content_matcher.failure_message_when_negated
+    end
+
+    def from_dir(dir)
+      @base_dir = dir
+      self
+    end
+
+    def description
+      "a path #{@base_dir.length.positive? ? "from #{@base_dir} " : ''}to a file with content:\n#{@content}"
+    end
+  end
+
+  def a_path_to_a_file_with_content(content)
+    PathToFileWithContent.new(content)
+  end
+
+  class PathToExecutable
+    include RSpec::Matchers::Composable
+
+    def initialize
+      @base_dir = ''
+    end
+
+    def matches?(path)
+      (Pathname.new(@base_dir) + path).executable?
+    end
+
+    def failure_message
+      "File #{path} is not executable."
+    end
+
+    def failure_message_when_negated
+      "File #{path} is executable."
+    end
+
+    def from_dir(dir)
+      @base_dir = dir
+      self
+    end
+
+    def description
+      "a path to a file executable#{@base_dir.length.positive? ? " from #{@base_dir}" : ''}"
+    end
+  end
+
+  def a_path_to_an_executable_file
+    PathToExecutable.new
+  end
+end
+
 describe OodCore::Job::Adapters::Oar2 do
+  include Oar2Matchers
+
   let(:oar2) { double }
   # Subject
   subject(:adapter) { described_class.new(oar2: oar2) }
@@ -232,6 +337,378 @@ describe OodCore::Job::Adapters::Oar2 do
         expect(adapter.cluster_info.total_gpus).to eq(4)
       end
     end
+  end
 
+  describe "#submit" do
+    before do
+      @home = ENV['HOME']
+      ENV['HOME'] = '/tmp'
+      allow(oar2).to receive(:oarsub).and_return(JSON.generate({ 'job_id' => '12' }))
+    end
+
+    after do
+      ENV['HOME'] = @home
+    end
+
+    let(:script) do
+      <<~SCRIPT
+        echo "Hello World" > test_file
+      SCRIPT
+    end
+
+    it 'submits a job with default parameters' do
+      expect(adapter.submit(OodCore::Job::Script.new(content: script))).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        [],
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job as hold' do
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, submit_as_hold: true))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(['--hold']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'does not support rerunnable' do
+      expect { adapter.submit(OodCore::Job::Script.new(content: script, rerunnable: true)) }
+        .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'does not yet implement job_environment' do
+      expect { adapter.submit(OodCore::Job::Script.new(content: script, job_environment: { 'FOO' => 'BAR' })) }
+        .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'submits a job with workdir' do
+      test_workdir = Pathname.new(ENV['HOME']) + "test_dir_#{SecureRandom.alphanumeric(5)}"
+      test_workdir.mkdir
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            workdir: test_workdir
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('--directory').or(eq('-d')), test_workdir]),
+        a_path_to_an_executable_file.from_dir(test_workdir).and(
+          a_path_to_a_file_with_content(script).from_dir(test_workdir)
+        )
+      )
+    end
+
+    it 'submits a job with email on started' do
+      email = ['test.email@fake9999.fr', 'admin.test@fake9999.fr']
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            email: email,
+            email_on_started: email
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(*email.map { |m| ['--notify', "[RUNNING]mail:#{m}"] }),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with email on terminated' do
+      email = ['test.email@fake9999.fr', 'admin.test@fake9999.fr']
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            email: email,
+            email_on_terminated: true
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(*email.map { |m| ['--notify', "[END,ERROR]mail:#{m}"] }),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with job name' do
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, job_name: 'test_job_name'))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-n').or(eq('--name')), 'test_job_name']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with shell path' do
+      shell = '/usr/local/bin/custom_shell'
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, shell_path: shell))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        [],
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content("#!#{shell}\n#{script}")
+        )
+      )
+    end
+
+    it 'does not support input path' do
+      expect { adapter.submit(OodCore::Job::Script.new(content: script, input_path: '/custom/stdin')) }
+        .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'submits a job with output path' do
+      out = '/custom/stdout'
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, output_path: out))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(['-O', to_s_match(out)]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with error path' do
+      err = '/custom/stderr'
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, error_path: err))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(['-E', to_s_match(err)]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'does not support reservation id' do
+      expect { adapter.submit(OodCore::Job::Script.new(content: script, reservation_id: '14')) }
+        .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'submits a job with queue' do
+      queue = 'test_queue'
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, queue_name: queue))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-q').or(eq('--queue')), queue]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'ignores priority' do
+      expect(
+        adapter.submit(OodCore::Job::Script.new(content: script, priority: 10))
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        [],
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with start time' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            start_time: Time.new(2025, 5, 1, 13, 0, 12)
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-r').or(eq('--reservation')), '2025-05-01 13:00:12']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with wall time' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            wall_time: 10_749
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-l').or(eq('--resource')), ',walltime=02:59:09']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with accounting id' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            accounting_id: 'awesome_gga'
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(['--project', 'awesome_gga']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job array request as <index>' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            job_array_request: '7'
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(['--array', to_s_match('7')]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job array request as 0-<index>' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            job_array_request: '0-7'
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(['--array', to_s_match('7')]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'does not support job array requests as 5-<index>' do
+      expect do
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            job_array_request: '5-7'
+          )
+        )
+      end.to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'does not support job array requests as 1,4,6' do
+      expect do
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            job_array_request: '1,4,6'
+          )
+        )
+      end.to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'does not support job array requests as 1,4,6,8-<index>' do
+      expect do
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            job_array_request: '1,4,6,8-12'
+          )
+        )
+      end.to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
+
+    it 'submits a job with qos' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            qos: 'besteffort'
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-t').or(eq('--type')), 'besteffort']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with gpus per node' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            gpus_per_node: 4
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-p').or(eq('--property')), 'gpu_count=4']
+        ).or(
+          include(
+            [eq('-l').or(eq('--resource')), '{gpu_count=4}']
+          )
+        ),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 18
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-l').or(eq('--resource')), '/core=18']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'does not support copy environment' do
+      expect { adapter.submit(OodCore::Job::Script.new(content: script, copy_environment: true)) }
+        .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
+    end
   end
 end

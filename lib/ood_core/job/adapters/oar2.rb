@@ -1,6 +1,9 @@
 require 'ood_core/job/adapter'
 require 'ood_core/job/cluster_info'
 
+require 'json'
+require 'securerandom'
+
 module OodCore
   module Job
     class Factory
@@ -18,6 +21,8 @@ module OodCore
 
     module Adapters
       class Oar2 < Adapter
+        class NotImplementedError < JobAdapterError; end
+
         require 'ood_core/job/adapters/oar2/batch'
 
         # Mapping of state codes for OAR2
@@ -82,6 +87,73 @@ module OodCore
             active_gpus: active_gpus.length,
             total_gpus: total_gpus
           )
+        end
+
+        ARRAY_RE = /^(?:0-)*(?<array>\d+)$/.freeze
+
+        def submit(script, after: [], afterok: [], afternotok: [], afterany: [])
+          unless after.empty? && afterok.empty? && afternotok.empty? && afterany.empty?
+            raise NotImplementedError, 'Oar2 adapter does not support job dependencies.'
+          end
+          raise NotImplementedError, 'Oar2 adapter does not support rerunnable jobs.' if script.rerunnable
+          if script.job_environment && !script.job_environment.empty?
+            raise NotImplementedError, 'Oar2 adapter does not yet implement job environment'
+          end
+          raise NotImplementedError, 'Oar2 adapter does not support custom input streams' if script.input_path
+          raise NotImplementedError, 'Oar2 adapter does not support reservation id' if script.reservation_id
+          raise NotImplementedError, 'Oar2 adapter does not support copy environment' if script.copy_environment
+
+          content = if script.shell_path.nil?
+                      script.content
+                    else
+                      "#!#{script.shell_path}\n#{script.content}"
+                    end
+          f = subscript_file(script.workdir)
+          f.write(content)
+          f.close
+          oar_args = []
+          oar_args.append ['--directory', script.workdir] if script.workdir
+          oar_args.append ['--hold'] if script.submit_as_hold
+          if script.email_on_started
+            script.email.each do |m|
+              oar_args.append ['--notify', "[RUNNING]mail:#{m}"]
+            end
+          end
+          if script.email_on_terminated
+            script.email.each do |m|
+              oar_args.append ['--notify', "[END,ERROR]mail:#{m}"]
+            end
+          end
+          oar_args.append ['--name', script.job_name] if script.job_name
+          oar_args.append ['-O', script.output_path] if script.output_path
+          oar_args.append ['-E', script.error_path] if script.error_path
+          oar_args.append ['--queue', script.queue_name] if script.queue_name
+          oar_args.append ['--reservation', script.start_time.strftime('%Y-%m-%d %H:%M:%S')] if script.start_time
+
+          resources = ''
+          resources += "/core=#{script.cores}" if script.cores
+          resources += ",walltime=#{format_walltime(script.wall_time)}" if script.wall_time
+
+          oar_args.append ['--resource', resources] unless resources.empty?
+          oar_args.append ['--project', script.accounting_id] if script.accounting_id
+
+          property = ''
+          property += "gpu_count=#{script.gpus_per_node}" if script.gpus_per_node
+          oar_args.append ['--property', property] unless property.empty?
+
+          if script.job_array_request
+            match_array = ARRAY_RE.match(script.job_array_request)
+            unless match_array
+              raise(
+                NotImplementedError,
+                'Oar2 adapter only supports continuous job array indexes starting at 0 (e.g. 8 or 0-12)'
+              )
+            end
+            oar_args.append ['--array', match_array[:array].to_i]
+          end
+          oar_args.append ['--type', script.qos] if script.qos
+
+          JSON.parse(@oar2.oarsub(oar_args, f.path))['job_id']
         end
 
         def info_all(attrs: nil)
@@ -159,6 +231,22 @@ module OodCore
 
         def procs(job)
           job['assigned_resources'].length
+        end
+
+        def subscript_file(workdir)
+          File.new(
+            "#{workdir || ENV['HOME']}/ood.subscript.#{SecureRandom.alphanumeric(5)}",
+            File::CREAT | File::WRONLY,
+            0o755
+          )
+        end
+
+        def format_walltime(total_sec)
+          total_sec_i = total_sec.to_i
+          hours = total_sec_i / 3600
+          minutes = (total_sec_i - hours * 3600) / 60
+          seconds = total_sec_i - hours * 3600 - minutes * 60
+          "#{hours < 10 ? '0' : ''}#{hours}:#{minutes < 10 ? '0' : ''}#{minutes}:#{seconds < 10 ? '0' : ''}#{seconds}"
         end
       end
     end

@@ -29,6 +29,10 @@ class OodCore::Job::Adapters::Oar2
       call('oarstat', '-J')
     end
 
+    def oarsub(args, command, env: nil)
+      call('oarsub', '-J', *args.flatten.map(&:to_s), "\"#{command}\"")
+    end
+
     def current_time
       Time.now.to_i
     end
@@ -43,7 +47,7 @@ class OodCore::Job::Adapters::Oar2
 
       cmd, args = OodCore::Job::Adapters::Helper.ssh_wrap(submit_host, cmd, args, strict_host_checking)
       o, e, s = Open3.capture3(env, cmd, *args.map(&:to_s), stdin_data: stdin.to_s)
-      s.success? ? o : raise(Error, e)
+      s.success? ? o : raise(Error, "#{o}\n#{e}")
     end
   end
 end
