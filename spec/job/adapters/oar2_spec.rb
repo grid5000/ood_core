@@ -711,4 +711,114 @@ describe OodCore::Job::Adapters::Oar2 do
         .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
     end
   end
+
+  describe "#info" do
+    context "without output from oarstat" do
+      before do
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        allow(oar2).to receive(:oarstat).and_return('')
+      end
+
+      it "assumes the job has completed" do
+        expect(adapter.info(12)).to have_attributes(
+          { id: '12', status: eq(:completed) }
+        )
+      end
+    end
+
+    context "with output from oarstat" do
+      before do
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        [10, 8, 11].each do |job_id|
+          allow(oar2).to receive(:oarstat).with(['-j', job_id.to_s]).and_return(
+            JSON.generate(
+              JSON.parse(
+                File.read('spec/fixtures/output/oar2/oarstat.json')
+              ).filter { |key, _| key == job_id.to_s }
+            )
+          )
+        end
+        allow(oar2).to receive(:current_time).and_return(1751554800)
+      end
+
+      it "returns job id" do
+        expect(adapter.info('10').id).to eq('10')
+      end
+
+      it "returns running job status" do
+        expect(adapter.info('10').status).to eq(:running)
+      end
+
+      it "returns queued job status" do
+        expect(adapter.info('8').status).to eq(:queued)
+      end
+
+      it "returns allocated nodes for a running job" do
+        expect(adapter.info('10').allocated_nodes).to contain_exactly(
+          # TODO: test case when several nodes are assigned to the job
+          have_attributes(
+            name: 'prod-2.metz.fake9999.fr',
+            procs: 2
+          )
+        )
+      end
+
+      it "returns an empty allocated nodes list for a queued job" do
+        expect(adapter.info('8').allocated_nodes).to eq([])
+      end
+
+      it "returns job name" do
+        expect(adapter.info('10').job_name).to eq('test_job_1')
+      end
+
+      it "returns job owner" do
+        expect(adapter.info('10').job_owner).to eq('bob')
+      end
+
+      it "returns accounting id" do
+        expect(adapter.info('10').accounting_id).to eq('silvergga')
+      end
+
+      it "returns procs" do
+        expect(adapter.info('10').procs).to eq(2)
+      end
+
+      it "returns queue name" do
+        expect(adapter.info('8').queue_name).to eq('p1')
+      end
+
+      it "returns wallclock time" do
+        expect(adapter.info('10').wallclock_time).to eq(200)
+      end
+
+      it "returns wallclock limit" do
+        expect(adapter.info('10').wallclock_limit).to eq(3600)
+      end
+
+      it "returns cpu time" do
+        expect(adapter.info('10').cpu_time).to eq(400)
+      end
+
+      it "returns submission time" do
+        expect(adapter.info('10').submission_time).to eq(Time.at(1751554599))
+      end
+
+      it "returns dispatch time" do
+        expect(adapter.info('10').dispatch_time).to eq(Time.at(1751554600))
+      end
+
+      it "returns native" do
+        native_job = JSON.parse(oar2.oarstat(['-j', '10']))['10']
+        expect(adapter.info('10').native).to eq(native_job)
+      end
+
+      it "returns gpus" do
+        expect(adapter.info('11').gpus).to eq(1)
+      end
+    end
+  end
 end

@@ -25,11 +25,11 @@ class OodCore::Job::Adapters::Oar2
       call('oarnodes', '-J')
     end
 
-    def oarstat
-      call('oarstat', '-J')
+    def oarstat(args = [])
+      call('oarstat', '-J', *args.flatten.map(&:to_s))
     end
 
-    def oarsub(args, command, env: nil)
+    def oarsub(args, command)
       call('oarsub', '-J', *args.flatten.map(&:to_s), "\"#{command}\"")
     end
 

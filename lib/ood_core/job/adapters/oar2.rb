@@ -156,6 +156,21 @@ module OodCore
           JSON.parse(@oar2.oarsub(oar_args, f.path))['job_id']
         end
 
+        def info(id)
+          begin
+            oarnodes = JSON.parse(@oar2.oarnodes)
+          rescue JSON::ParserError
+            oarnodes = {}
+          end
+          begin
+            oarstat = JSON.parse(@oar2.oarstat(['-j', id]))
+          rescue JSON::ParserError
+            return Info.new(id: id, status: :completed)
+          end
+
+          job_info(oarnodes, oarstat[id])
+        end
+
         def info_all(attrs: nil)
           begin
             oarnodes = JSON.parse(@oar2.oarnodes)
@@ -169,25 +184,7 @@ module OodCore
           end
           info = []
           oarstat.each_value do |job|
-            info.append(
-              Info.new(
-                id: job['id'],
-                status: STATE_MAP[job['state']],
-                allocated_nodes: allocated_nodes(oarnodes, job['assigned_resources']),
-                job_name: job['name'],
-                job_owner: job['owner'],
-                accounting_id: job['project'],
-                procs: procs(job),
-                queue_name: job['queue'],
-                wallclock_time: wallclock_time(job),
-                wallclock_limit: job['walltime'],
-                cpu_time: procs(job) * wallclock_time(job),
-                submission_time: job['submission_time'],
-                dispatch_time: dispatch_time(job),
-                native: job,
-                gpus: gpus(oarnodes, job['assigned_resources'])
-              )
-            )
+            info.append(job_info(oarnodes, job))
           end
           info
         end
@@ -247,6 +244,26 @@ module OodCore
           minutes = (total_sec_i - hours * 3600) / 60
           seconds = total_sec_i - hours * 3600 - minutes * 60
           "#{hours < 10 ? '0' : ''}#{hours}:#{minutes < 10 ? '0' : ''}#{minutes}:#{seconds < 10 ? '0' : ''}#{seconds}"
+        end
+
+        def job_info(oarnodes, job_hash)
+          Info.new(
+            id: job_hash['id'],
+            status: STATE_MAP[job_hash['state']],
+            allocated_nodes: allocated_nodes(oarnodes, job_hash['assigned_resources']),
+            job_name: job_hash['name'],
+            job_owner: job_hash['owner'],
+            accounting_id: job_hash['project'],
+            procs: procs(job_hash),
+            queue_name: job_hash['queue'],
+            wallclock_time: wallclock_time(job_hash),
+            wallclock_limit: job_hash['walltime'],
+            cpu_time: procs(job_hash) * wallclock_time(job_hash),
+            submission_time: job_hash['submission_time'],
+            dispatch_time: dispatch_time(job_hash),
+            native: job_hash,
+            gpus: gpus(oarnodes, job_hash['assigned_resources'])
+          )
         end
       end
     end
