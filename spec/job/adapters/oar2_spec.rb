@@ -706,6 +706,57 @@ describe OodCore::Job::Adapters::Oar2 do
       )
     end
 
+    it 'submits a job with native cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { cores: 18 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-l').or(eq('--resource')), '/core=18']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with native nodes' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { nodes: 4 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-l').or(eq('--resource')), '/host=4']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with native nodes and cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { nodes: 4, cores: 8 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-l').or(eq('--resource')), '/host=4/core=8']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
     it 'does not support copy environment' do
       expect { adapter.submit(OodCore::Job::Script.new(content: script, copy_environment: true)) }
         .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)
