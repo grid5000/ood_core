@@ -197,6 +197,10 @@ module OodCore
           info
         end
 
+        def delete(id)
+          @oar2.oardel(id)
+        end
+
         private
 
         def allocated_nodes(oarnodes, assigned_resources)

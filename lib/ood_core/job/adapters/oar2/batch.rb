@@ -33,6 +33,10 @@ class OodCore::Job::Adapters::Oar2
       call('oarsub', '-J', *args.flatten.map(&:to_s), "\"#{command}\"")
     end
 
+    def oardel(jobid, args = [])
+      call('oardel', jobid.to_s, *args.flatten.map(&:to_s))
+    end
+
     def current_time
       Time.now.to_i
     end

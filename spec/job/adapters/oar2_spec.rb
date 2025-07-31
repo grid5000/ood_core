@@ -871,5 +871,19 @@ describe OodCore::Job::Adapters::Oar2 do
         expect(adapter.info('11').gpus).to eq(1)
       end
     end
+
+  end
+
+  describe "#delete" do
+    before do
+      allow(oar2).to receive(:oardel).and_return(
+        File.read('spec/fixtures/output/oar2/oarnodes.json')
+      )
+    end
+
+    it "deletes a job" do
+      adapter.delete('11')
+      expect(oar2).to have_received(:oardel).with('11')
+    end
   end
 end
