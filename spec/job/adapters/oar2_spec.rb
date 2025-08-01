@@ -886,4 +886,46 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oardel).with('11')
     end
   end
+
+  describe "#status" do
+    context "without output from oarstat" do
+      before do
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        allow(oar2).to receive(:oarstat).and_return('')
+      end
+
+      it "assumes the job has completed" do
+        expect(adapter.status(12)).to have_attributes(
+          { state: eq(:completed) }
+        )
+      end
+    end
+
+    context "with output from oarstat" do
+      before do
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        [10, 8, 11].each do |job_id|
+          allow(oar2).to receive(:oarstat).with(['-j', job_id.to_s]).and_return(
+            JSON.generate(
+              JSON.parse(
+                File.read('spec/fixtures/output/oar2/oarstat.json')
+              ).filter { |key, _| key == job_id.to_s }
+            )
+          )
+        end
+      end
+
+      it "returns running state" do
+        expect(adapter.status('10')).to have_attributes({ state: :running })
+      end
+
+      it "returns waiting state" do
+        expect(adapter.status('8')).to have_attributes({ state: :queued })
+      end
+    end
+  end
 end

@@ -201,6 +201,17 @@ module OodCore
           @oar2.oardel(id)
         end
 
+        def status(id)
+          begin
+            oarstat = JSON.parse(@oar2.oarstat(['-j', id]))
+          rescue JSON::ParserError
+            return Status.new(state: :completed)
+          end
+          Status.new(
+            state: STATE_MAP[oarstat[id.to_s]['state']],
+          )
+        end
+
         private
 
         def allocated_nodes(oarnodes, assigned_resources)
