@@ -180,21 +180,7 @@ module OodCore
         end
 
         def info_all(attrs: nil)
-          begin
-            oarnodes = JSON.parse(@oar2.oarnodes)
-          rescue JSON::ParserError
-            oarnodes = {}
-          end
-          begin
-            oarstat = JSON.parse(@oar2.oarstat)
-          rescue JSON::ParserError
-            oarstat = {}
-          end
-          info = []
-          oarstat.each_value do |job|
-            info.append(job_info(oarnodes, job))
-          end
-          info
+          collect_info([])
         end
 
         def delete(id)
@@ -210,6 +196,10 @@ module OodCore
           Status.new(
             state: STATE_MAP[oarstat[id.to_s]['state']],
           )
+        end
+
+        def info_where_owner(owner, attrs: nil)
+          collect_info(['-u', owner])
         end
 
         private
@@ -267,6 +257,24 @@ module OodCore
           minutes = (total_sec_i - hours * 3600) / 60
           seconds = total_sec_i - hours * 3600 - minutes * 60
           "#{hours < 10 ? '0' : ''}#{hours}:#{minutes < 10 ? '0' : ''}#{minutes}:#{seconds < 10 ? '0' : ''}#{seconds}"
+        end
+
+        def collect_info(oarstat_args = [])
+          begin
+            oarnodes = JSON.parse(@oar2.oarnodes)
+          rescue JSON::ParserError
+            oarnodes = {}
+          end
+          begin
+            oarstat = JSON.parse(@oar2.oarstat(oarstat_args))
+          rescue JSON::ParserError
+            oarstat = {}
+          end
+          info = []
+          oarstat.each_value do |job|
+            info.append(job_info(oarnodes, job))
+          end
+          info
         end
 
         def job_info(oarnodes, job_hash)

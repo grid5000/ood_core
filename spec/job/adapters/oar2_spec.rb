@@ -250,6 +250,138 @@ describe OodCore::Job::Adapters::Oar2 do
     end
   end
 
+  describe "#info_where_owner" do
+    context "without running jobs" do
+      before do
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        allow(oar2).to receive(:oarstat).with(['-u', 'bob']).and_return("")
+      end
+
+      it "returns empty list" do
+        expect(adapter.info_where_owner('bob')).to eq([])
+      end
+    end
+
+    context "with running jobs" do
+      before do
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        allow(oar2).to receive(:oarstat).with(['-u', 'bob']).and_return(
+          JSON.generate(
+              JSON.parse(
+                File.read('spec/fixtures/output/oar2/oarstat.json')
+              ).filter { |key, value| value['owner'] == 'bob' }
+            )
+        )
+        allow(oar2).to receive(:current_time).and_return(1751554800)
+      end
+
+      it "returns job ids" do
+        expect(adapter.info_where_owner('bob').collect(&:id)).to contain_exactly('10', '8')
+      end
+
+      it "returns job status" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.status] }).to contain_exactly(
+          ['10', eq(:running)],
+          ['8', eq(:queued)]
+        )
+      end
+
+      it "returns allocated nodes" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.allocated_nodes] }).to contain_exactly(
+          [
+            '10',
+            # TODO: test case when several nodes are assigned to the job
+            [
+              have_attributes(
+                name: 'prod-2.metz.fake9999.fr',
+                procs: 2
+              )
+            ]
+          ],
+          ['8', []]
+        )
+      end
+
+      it "returns job name" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.job_name] }).to contain_exactly(
+          ['8', nil], ['10', 'test_job_1']
+        )
+      end
+
+      it "returns job owner" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.job_owner] }).to contain_exactly(
+          ['8', 'bob'], ['10', 'bob']
+        )
+      end
+
+      it "returns accounting id" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.accounting_id] }).to contain_exactly(
+          ['8', 'silvergga'], ['10', 'silvergga']
+        )
+      end
+
+      it "returns procs" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.procs] }).to contain_exactly(
+          ['8', 0], ['10', 2]
+        )
+      end
+
+      it "returns queue name" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.queue_name] }).to contain_exactly(
+          ['8', 'p1'], ['10', 'default']
+        )
+      end
+
+      it "returns wallclock time" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.wallclock_time] }).to contain_exactly(
+          ['8', 0], ['10', 200]
+        )
+      end
+
+      it "returns wallclock limit" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.wallclock_limit] }).to contain_exactly(
+          ['8', nil], ['10', 3600]
+        )
+      end
+
+      it "returns cpu time" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.cpu_time] }).to contain_exactly(
+          ['8', 0], ['10', 400]
+        )
+      end
+
+      it "returns submission time" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.submission_time] }).to contain_exactly(
+          ['8', Time.at(1751554331)], ['10', Time.at(1751554599)]
+        )
+      end
+
+      it "returns dispatch time" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.dispatch_time] }).to contain_exactly(
+          ['8', nil], ['10', Time.at(1751554600)]
+        )
+      end
+
+      it "returns native" do
+        native_jobs = JSON.parse(oar2.oarstat(['-u', 'bob']))
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.native] }).to contain_exactly(
+          ['8', native_jobs['8']],
+          ['10', native_jobs['10']]
+        )
+      end
+
+      it "returns gpus" do
+        expect(adapter.info_where_owner('bob').collect { |info| [info.id, info.gpus] }).to contain_exactly(
+          ['8', 0], ['10', 0]
+        )
+      end
+    end
+  end
+
   describe "#cluster_info" do
     context "without running jobs" do
       # 6 Nodes in total
