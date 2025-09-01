@@ -889,6 +889,44 @@ describe OodCore::Job::Adapters::Oar2 do
       )
     end
 
+    it 'submits a job with a single native oar type' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { type: 'besteffort' }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include([eq('-t').or(eq('--type')), 'besteffort']),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with a multiple native oar types' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { type: 'besteffort,inner=1234, ondemand' }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'besteffort'],
+          [eq('-t').or(eq('--type')), 'inner=1234'],
+          [eq('-t').or(eq('--type')), 'ondemand']
+        ),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
     it 'does not support copy environment' do
       expect { adapter.submit(OodCore::Job::Script.new(content: script, copy_environment: true)) }
         .to raise_error(OodCore::Job::Adapters::Oar2::NotImplementedError)

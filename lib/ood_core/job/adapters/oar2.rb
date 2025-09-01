@@ -131,19 +131,26 @@ module OodCore
           oar_args.append ['--reservation', script.start_time.strftime('%Y-%m-%d %H:%M:%S')] if script.start_time
 
           resources = ''
-          if script.native && script.native[:resources]
-            nodes = script.native[:resources][:nodes]
-            resources += "/host=#{nodes}" if nodes
-            unless script.cores
-              cores = script.native[:resources][:cores]
-              resources += "/core=#{cores}" if cores
+          types = []
+          if script.native
+            if script.native[:resources]
+              nodes = script.native[:resources][:nodes]
+              resources += "/host=#{nodes}" if nodes
+              unless script.cores
+                cores = script.native[:resources][:cores]
+                resources += "/core=#{cores}" if cores
+              end
             end
+            types = script.native[:type].delete(' ').split(',') if script.native[:type]
           end
           resources += "/core=#{script.cores}" if script.cores
           resources += ",walltime=#{format_walltime(script.wall_time)}" if script.wall_time
 
           oar_args.append ['--resource', resources] unless resources.empty?
           oar_args.append ['--project', script.accounting_id] if script.accounting_id
+          types.each do |type|
+            oar_args.append ['--type', type]
+          end
 
           property = ''
           property += "gpu_count=#{script.gpus_per_node}" if script.gpus_per_node
