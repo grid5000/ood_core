@@ -1,5 +1,5 @@
-require "spec_helper"
-require "ood_core/job/adapters/oar2"
+require 'spec_helper'
+require 'ood_core/job/adapters/oar2'
 
 require 'securerandom'
 
@@ -37,23 +37,24 @@ module Oar2Matchers
     include RSpec::Matchers::Composable
 
     def initialize(content)
-      @content = content
+      @expected_content = content
       @base_dir = ''
     end
 
     def matches?(path)
-      f = (Pathname.new(@base_dir) + path).open(File::RDONLY)
+      @path = (Pathname.new(@base_dir) + path)
+      f = @path.open(File::RDONLY)
       file_content = f.read
-      @content_matcher = eq(@content)
-      @content_matcher.matches?(file_content)
+      f.close
+      values_match?(@expected_content, file_content)
     end
 
     def failure_message
-      @content_matcher.failure_message
+      "The content of #{@path} does not match #{description_of(@expected_content)}"
     end
 
     def failure_message_when_negated
-      @content_matcher.failure_message_when_negated
+      "The content of #{@path} matches #{description_of(@expected_content)}"
     end
 
     def from_dir(dir)
@@ -62,7 +63,8 @@ module Oar2Matchers
     end
 
     def description
-      "a path #{@base_dir.length.positive? ? "from #{@base_dir} " : ''}to a file with content:\n#{@content}"
+      "a path #{@base_dir.length.positive? ? "from #{@base_dir} " : ''}to a file with "\
+      "content:\n#{description_of(@expected_content)}"
     end
   end
 
@@ -78,15 +80,16 @@ module Oar2Matchers
     end
 
     def matches?(path)
-      (Pathname.new(@base_dir) + path).executable?
+      @path = (Pathname.new(@base_dir) + path)
+      @path.executable?
     end
 
     def failure_message
-      "File #{path} is not executable."
+      "File #{@path} is not executable."
     end
 
     def failure_message_when_negated
-      "File #{path} is executable."
+      "File #{@path} is executable."
     end
 
     def from_dir(dir)
@@ -101,6 +104,84 @@ module Oar2Matchers
 
   def a_path_to_an_executable_file
     PathToExecutable.new
+  end
+
+  class Command
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def initialize(expected_args)
+      @expected_args = expected_args
+    end
+
+    def matches?(command)
+      values_match?(@expected_args, command.split(' '))
+    end
+
+    def failure_message
+      "Command string does not match args: #{@expected_args.failure_message}"
+    end
+
+    def failure_message_when_negated
+      "Command string matches args: #{@expected_args.failure_message_when_negated}"
+    end
+
+    def description
+      "a command string with args matching: #{description_of(@expected_args)} once splitted"
+    end
+  end
+
+  class KadeployCommand
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def initialize(kadeploy_environment, script)
+      @expected_kadeploy_environment = kadeploy_environment
+      @expected_script = script
+      @command_matcher = Command.new(
+        [
+          'kadeploy3',
+          @expected_kadeploy_environment,
+          eq('-s').or(eq('--script')),
+          PathToExecutable.new.and(
+            PathToFileWithContent.new(
+              Command.new(
+                # Does not actually verify the full behavior of the ssh command,
+                # as it would require contextual bash evaluation.
+                # e.g. ssh `head -n 1 $OAR_NODEFILE` /tmp/user_script.sh
+                include(
+                  'ssh',
+                  PathToExecutable.new.and(
+                    PathToFileWithContent.new(@expected_script)
+                  )
+                )
+              )
+            )
+          )
+        ]
+      )
+    end
+
+    def matches?(command)
+      values_match?(@command_matcher, command)
+    end
+
+    def failure_message
+      "Not a valid kadeploy command: #{@command_matcher.failure_message}"
+    end
+
+    def failure_message_when_negated
+      "Valid kadeploy command: #{@command_matcher.failure_message_when_negated}"
+    end
+
+    def description
+      "a valid kadeploy command to deploy the #{@expected_kadeploy_environment} "\
+      "environment and execute the script #{description_of(@expected_script)}"
+    end
+  end
+
+  def a_valid_kadeploy_command(environment, script)
+    KadeployCommand.new(environment, script)
   end
 end
 
@@ -924,6 +1005,23 @@ describe OodCore::Job::Adapters::Oar2 do
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { kadeploy: { environment: 'debian13-std-custom' } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script)
       )
     end
 

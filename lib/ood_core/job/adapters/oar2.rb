@@ -108,9 +108,12 @@ module OodCore
                     else
                       "#!#{script.shell_path}\n#{script.content}"
                     end
-          f = subscript_file(script.workdir)
-          f.write(content)
-          f.close
+          rd_key = random_key
+          script_file = subscript_file(script.workdir, rd_key)
+          script_file.write(content)
+          script_file.close
+          command = script_file.path
+
           oar_args = []
           oar_args.append ['--directory', script.workdir] if script.workdir
           oar_args.append ['--hold'] if script.submit_as_hold
@@ -142,6 +145,15 @@ module OodCore
               end
             end
             types = script.native[:type].delete(' ').split(',') if script.native[:type]
+            if script.native[:kadeploy] && script.native[:kadeploy][:environment]
+              environment = script.native[:kadeploy][:environment]
+              types.append('deploy')
+
+              kadeploy_script_file = kadeploy_file(script.workdir, rd_key)
+              kadeploy_script_file.write("ssh `head -n 1 $OAR_NODEFILE` #{command}")
+              kadeploy_script_file.close
+              command = "kadeploy3 #{environment} -s #{kadeploy_script_file.path}"
+            end
           end
           resources += "/core=#{script.cores}" if script.cores
           resources += ",walltime=#{format_walltime(script.wall_time)}" if script.wall_time
@@ -168,7 +180,7 @@ module OodCore
           end
           oar_args.append ['--type', script.qos] if script.qos
 
-          JSON.parse(@oar2.oarsub(oar_args, f.path))['job_id']
+          JSON.parse(@oar2.oarsub(oar_args, command))['job_id']
         end
 
         def info(id)
@@ -250,9 +262,21 @@ module OodCore
           job['assigned_resources'].length
         end
 
-        def subscript_file(workdir)
+        def random_key
+          SecureRandom.alphanumeric(5)
+        end
+
+        def subscript_file(workdir, random_key)
           File.new(
-            "#{workdir || ENV['HOME']}/ood.subscript.#{SecureRandom.alphanumeric(5)}",
+            "#{workdir || ENV['HOME']}/ood.subscript.#{random_key}",
+            File::CREAT | File::WRONLY,
+            0o755
+          )
+        end
+
+        def kadeploy_file(workdir, random_key)
+          File.new(
+            "#{workdir || ENV['HOME']}/ood.kadeploy.#{random_key}",
             File::CREAT | File::WRONLY,
             0o755
           )
