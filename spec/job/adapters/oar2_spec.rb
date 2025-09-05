@@ -771,7 +771,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), ',walltime=02:59:09']),
+        include([eq('-l').or(eq('--resource')), '",walltime=02:59:09"']),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -893,7 +893,7 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('-p').or(eq('--property')), 'gpu_count=4']
         ).or(
           include(
-            [eq('-l').or(eq('--resource')), '{gpu_count=4}']
+            [eq('-l').or(eq('--resource')), '"{gpu_count=4}"']
           )
         ),
         a_path_to_an_executable_file.and(
@@ -912,7 +912,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '/core=18']),
+        include([eq('-l').or(eq('--resource')), '"/core=18"']),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -929,7 +929,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '/core=18']),
+        include([eq('-l').or(eq('--resource')), '"/core=18"']),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -946,7 +946,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '/host=4']),
+        include([eq('-l').or(eq('--resource')), '"/host=4"']),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -963,7 +963,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '/host=4/core=8']),
+        include([eq('-l').or(eq('--resource')), '"/host=4/core=8"']),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -1020,6 +1020,92 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oarsub).with(
         include(
           [eq('-t').or(eq('--type')), 'deploy'],
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and native cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              resources: { cores: 8 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*\"")]
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and script cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: {
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*\"")]
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment, nodes and script cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: {
+              resources: { nodes: 2 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*/host=2\"")]
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and native nodes and cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: {
+              resources: { nodes: 2, cores: 8 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*/host=2\"")]
         ),
         a_valid_kadeploy_command('debian13-std-custom', script)
       )

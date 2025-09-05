@@ -135,30 +135,33 @@ module OodCore
 
           resources = ''
           types = []
+          native_cores = script.native.dig(:resources, :cores) if script.native
+          kadeploy_environment = script.native.dig(:kadeploy, :environment) if script.native
           if script.native
-            if script.native[:resources]
-              nodes = script.native[:resources][:nodes]
-              resources += "/host=#{nodes}" if nodes
-              unless script.cores
-                cores = script.native[:resources][:cores]
-                resources += "/core=#{cores}" if cores
-              end
-            end
             types = script.native[:type].delete(' ').split(',') if script.native[:type]
-            if script.native[:kadeploy] && script.native[:kadeploy][:environment]
-              environment = script.native[:kadeploy][:environment]
+
+            environment = script.native.dig(:kadeploy, :environment)
+            if environment
               types.append('deploy')
 
               kadeploy_script_file = kadeploy_file(script.workdir, rd_key)
               kadeploy_script_file.write("ssh `head -n 1 $OAR_NODEFILE` #{command}")
               kadeploy_script_file.close
+              if script.cores
+                resources += "{ core_count >= #{script.cores} }"
+              elsif native_cores
+                resources += "{ core_count >= #{native_cores} }"
+              end
               command = "kadeploy3 #{environment} -s #{kadeploy_script_file.path}"
             end
+            nodes = script.native.dig(:resources, :nodes)
+            resources += "/host=#{nodes}" if nodes
+            resources += "/core=#{native_cores}" if native_cores && !script.cores && !kadeploy_environment
           end
-          resources += "/core=#{script.cores}" if script.cores
+          resources += "/core=#{script.cores}" if script.cores && !kadeploy_environment
           resources += ",walltime=#{format_walltime(script.wall_time)}" if script.wall_time
 
-          oar_args.append ['--resource', resources] unless resources.empty?
+          oar_args.append ['--resource', "\"#{resources}\""] unless resources.empty?
           oar_args.append ['--project', script.accounting_id] if script.accounting_id
           types.each do |type|
             oar_args.append ['--type', type]
