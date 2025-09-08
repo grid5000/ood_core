@@ -144,8 +144,10 @@ module OodCore
             if environment
               types.append('deploy')
 
+              cd_workdir = ''
+              cd_workdir = "cd #{script.workdir};" if script.workdir
               kadeploy_script_file = kadeploy_file(script.workdir, rd_key)
-              kadeploy_script_file.write("ssh `head -n 1 $OAR_NODEFILE` #{command}")
+              kadeploy_script_file.write("ssh `head -n 1 $OAR_NODEFILE` \"#{cd_workdir}#{command}\"")
               kadeploy_script_file.close
               if script.cores
                 resources += "{ core_count >= #{script.cores} }"

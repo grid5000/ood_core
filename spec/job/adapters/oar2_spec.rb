@@ -106,55 +106,90 @@ module Oar2Matchers
     PathToExecutable.new
   end
 
-  class Command
+  class StringWithCapturesMatching
     include RSpec::Matchers
     include RSpec::Matchers::Composable
 
-    def initialize(expected_args)
-      @expected_args = expected_args
+    def initialize(regexp, matchers)
+      @regexp = regexp
+      @matchers = matchers
+      @matchers_results = []
+      @bad_match_length = false
     end
 
-    def matches?(command)
-      values_match?(@expected_args, command.split(' '))
+    def matches?(string)
+      @match_result = @regexp.match(string)
+      return false unless @match_result
+
+      unless @match_result.length - 1 == @matchers.length
+        @bad_match_length = true
+        return false
+      end
+
+      i = 1
+      @matchers.each do |matcher|
+        @matchers_results.append(values_match?(matcher, @match_result[i]))
+        unless @matchers_results.last
+          @failure_index = i
+          return false
+        end
+
+        i += 1
+      end
+      true
     end
 
     def failure_message
-      "Command string does not match args: #{@expected_args.failure_message}"
-    end
-
-    def failure_message_when_negated
-      "Command string matches args: #{@expected_args.failure_message_when_negated}"
+      if @match_result
+        "Group capture #{@failure_index} does not match #{description_of(matchers[@failure_index - 1])}."
+      elsif @bad_match_length
+        "Provided string matches #{@regexp} but groups count does not match the length of provided matchers."
+      else
+        "Provided string does not match #{@regexp}"
+      end
     end
 
     def description
-      "a command string with args matching: #{description_of(@expected_args)} once splitted"
+      desc = "Group captures of #{@regexp} match:\n"
+      @matchers.each do |matcher|
+        desc += "  - #{description_of(matcher)}"
+      end
+      desc
     end
+  end
+
+  def a_string_with_captures_matching(regexp, matchers)
+    StringWithCapturesMatching.new(regexp, matchers)
   end
 
   class KadeployCommand
     include RSpec::Matchers
     include RSpec::Matchers::Composable
+    SCRIPT_PATH_MATCHER = '([\/a-zA-Z0-9_\-\.]+)'.freeze
 
-    def initialize(kadeploy_environment, script)
+    def initialize(kadeploy_environment, script, workdir = nil)
       @expected_kadeploy_environment = kadeploy_environment
       @expected_script = script
-      @command_matcher = Command.new(
+
+      @command_matcher = StringWithCapturesMatching.new(
+        /kadeploy3 #{@expected_kadeploy_environment} (?:(?:-s)|(?:--script)) "?(.*)"?/,
         [
-          'kadeploy3',
-          @expected_kadeploy_environment,
-          eq('-s').or(eq('--script')),
           PathToExecutable.new.and(
             PathToFileWithContent.new(
-              Command.new(
-                # Does not actually verify the full behavior of the ssh command,
-                # as it would require contextual bash evaluation.
-                # e.g. ssh `head -n 1 $OAR_NODEFILE` /tmp/user_script.sh
-                include(
-                  'ssh',
+              StringWithCapturesMatching.new(
+                # The .* matches any args required for the ssh command, that
+                # would be too complicated to test here as it might require
+                # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
+                if workdir
+                  /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
+                else
+                  /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
+                end,
+                [
                   PathToExecutable.new.and(
                     PathToFileWithContent.new(@expected_script)
                   )
-                )
+                ]
               )
             )
           )
@@ -175,13 +210,14 @@ module Oar2Matchers
     end
 
     def description
-      "a valid kadeploy command to deploy the #{@expected_kadeploy_environment} "\
-      "environment and execute the script #{description_of(@expected_script)}"
+      "a command matching #{description_of(@command_matcher)}"
+      # "a valid kadeploy command to deploy the #{@expected_kadeploy_environment} "\
+      # "environment and execute the script #{description_of(@expected_script)}"
     end
   end
 
-  def a_valid_kadeploy_command(environment, script)
-    KadeployCommand.new(environment, script)
+  def a_valid_kadeploy_command(environment, script, workdir = nil)
+    KadeployCommand.new(environment, script, workdir)
   end
 end
 
@@ -1108,6 +1144,27 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*/host=2\"")]
         ),
         a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and a workdir' do
+      test_workdir = Pathname.new(ENV['HOME']) + "test_dir_#{SecureRandom.alphanumeric(5)}"
+      test_workdir.mkdir
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { kadeploy: { environment: 'debian13-std-custom' } },
+            workdir: test_workdir
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('--directory').or(eq('-d')), test_workdir]
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script, test_workdir)
       )
     end
 
