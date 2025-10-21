@@ -167,34 +167,64 @@ module Oar2Matchers
     include RSpec::Matchers::Composable
     SCRIPT_PATH_MATCHER = '([\/a-zA-Z0-9_\-\.]+)'.freeze
 
-    def initialize(kadeploy_environment, script, workdir = nil)
+    def initialize(kadeploy_environment, script, workdir = nil, user = nil)
       @expected_kadeploy_environment = kadeploy_environment
       @expected_script = script
 
-      @command_matcher = StringWithCapturesMatching.new(
-        /kadeploy3 #{@expected_kadeploy_environment} (?:(?:-s)|(?:--script)) "?(.*)"?/,
-        [
-          PathToExecutable.new.and(
-            PathToFileWithContent.new(
-              StringWithCapturesMatching.new(
-                # The .* matches any args required for the ssh command, that
-                # would be too complicated to test here as it might require
-                # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
-                if workdir
-                  /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
-                else
-                  /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
-                end,
-                [
-                  PathToExecutable.new.and(
-                    PathToFileWithContent.new(@expected_script)
-                  )
-                ]
+      if user
+        @command_matcher = StringWithCapturesMatching.new(
+          /kadeploy3 #{@expected_kadeploy_environment} (?:(?:-u)|(?:--env-user)) "?(.*)"? (?:(?:-s)|(?:--script)) "?(.*)"?/,
+          [
+            # First matching group expectatio (user)
+            eq(user),
+            # Second matching group expectation (script)
+            PathToExecutable.new.and(
+              PathToFileWithContent.new(
+                StringWithCapturesMatching.new(
+                  # The .* matches any args required for the ssh command, that
+                  # would be too complicated to test here as it might require
+                  # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
+                  if workdir
+                    /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
+                  else
+                    /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
+                  end,
+                  [
+                    PathToExecutable.new.and(
+                      PathToFileWithContent.new(@expected_script)
+                    )
+                  ]
+                )
               )
             )
-          )
-        ]
-      )
+          ]
+        )
+      else
+        @command_matcher = StringWithCapturesMatching.new(
+          /kadeploy3 #{@expected_kadeploy_environment} (?:(?:-s)|(?:--script)) "?(.*)"?/,
+          [
+            PathToExecutable.new.and(
+              PathToFileWithContent.new(
+                StringWithCapturesMatching.new(
+                  # The .* matches any args required for the ssh command, that
+                  # would be too complicated to test here as it might require
+                  # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
+                  if workdir
+                    /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
+                  else
+                    /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
+                  end,
+                  [
+                    PathToExecutable.new.and(
+                      PathToFileWithContent.new(@expected_script)
+                    )
+                  ]
+                )
+              )
+            )
+          ]
+        )
+      end
     end
 
     def matches?(command)
@@ -216,8 +246,8 @@ module Oar2Matchers
     end
   end
 
-  def a_valid_kadeploy_command(environment, script, workdir = nil)
-    KadeployCommand.new(environment, script, workdir)
+  def a_valid_kadeploy_command(environment, script, workdir = nil, user = nil)
+    KadeployCommand.new(environment, script, workdir, user)
   end
 end
 
@@ -1165,6 +1195,54 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('--directory').or(eq('-d')), test_workdir]
         ),
         a_valid_kadeploy_command('debian13-std-custom', script, test_workdir)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and an env-user' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              kadeploy: {
+                environment: 'debian13-std-custom',
+                env_user: "mock-user"
+              }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script, nil, "mock-user")
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment, an env-user and a workdir' do
+      test_workdir = Pathname.new(ENV['HOME']) + "test_dir_#{SecureRandom.alphanumeric(5)}"
+      test_workdir.mkdir
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              kadeploy: {
+                environment: 'debian13-std-custom',
+                env_user: "mock-user",
+              }
+            },
+            workdir: test_workdir
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('--directory').or(eq('-d')), test_workdir]
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script, test_workdir, "mock-user")
       )
     end
 

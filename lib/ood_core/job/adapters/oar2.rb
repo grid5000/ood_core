@@ -154,7 +154,10 @@ module OodCore
               elsif native_cores
                 resources += "{ core_count >= #{native_cores} }"
               end
-              command = "kadeploy3 #{environment} -s #{kadeploy_script_file.path}"
+              command = "kadeploy3 #{environment} "
+              user = script.native.dig(:kadeploy, :env_user)
+              command += "-u #{user} " if user
+              command += "-s #{kadeploy_script_file.path}"
             end
             nodes = script.native.dig(:resources, :nodes)
             resources += "/host=#{nodes}" if nodes
