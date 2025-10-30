@@ -206,13 +206,17 @@ module Oar2Matchers
             PathToExecutable.new.and(
               PathToFileWithContent.new(
                 StringWithCapturesMatching.new(
-                  # The .* matches any args required for the ssh command, that
-                  # would be too complicated to test here as it might require
-                  # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
+                  # The [^\n]* expression (anything except a new line) matches
+                  # any args required for the ssh command, that would be too
+                  # complicated to test here as it might require contextual bash
+                  # execution, such as `head -n 1 $OAR_NODEFILE` Moreover, we
+                  # just check that the required command is included in the
+                  # script, but we don't enforce the whole content of the
+                  # script.
                   if workdir
-                    /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
+                    /^\s*ssh [^\n]* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/m
                   else
-                    /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
+                    /^\s*ssh [^\n]* "?#{SCRIPT_PATH_MATCHER}"?$/m
                   end,
                   [
                     PathToExecutable.new.and(
