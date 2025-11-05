@@ -137,6 +137,7 @@ module OodCore
           types = []
           native_cores = script.native.dig(:resources, :cores) if script.native
           kadeploy_environment = script.native.dig(:kadeploy, :environment) if script.native
+          properties = []
           if script.native
             types = script.native[:type].delete(' ').split(',') if script.native[:type]
 
@@ -150,9 +151,9 @@ module OodCore
               kadeploy_script_file.write("ssh `head -n 1 $OAR_NODEFILE` \"#{cd_workdir}#{command}\"")
               kadeploy_script_file.close
               if script.cores
-                resources += "{ core_count >= #{script.cores} }"
+                properties << "core_count >= #{script.cores}"
               elsif native_cores
-                resources += "{ core_count >= #{native_cores} }"
+                properties << "core_count >= #{native_cores}"
               end
               command = "kadeploy3 #{environment} "
               user = script.native.dig(:kadeploy, :env_user)
@@ -172,9 +173,8 @@ module OodCore
             oar_args.append ['--type', type]
           end
 
-          property = ''
-          property += "gpu_count=#{script.gpus_per_node}" if script.gpus_per_node
-          oar_args.append ['--property', property] unless property.empty?
+          properties << "gpu_count >= #{script.gpus_per_node}" if script.gpus_per_node
+          oar_args.append ['--property', "\"#{properties.join(" AND ")}\""] unless properties.empty?
 
           if script.job_array_request
             match_array = ARRAY_RE.match(script.job_array_request)

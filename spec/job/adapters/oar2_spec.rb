@@ -253,6 +253,120 @@ module Oar2Matchers
   def a_valid_kadeploy_command(environment, script, workdir = nil, user = nil)
     KadeployCommand.new(environment, script, workdir, user)
   end
+
+  class Quoted
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def matches?(str)
+      @str = str
+      !@str.match(/(".*")|('.*')/).nil?
+    end
+
+    def failure_message
+      "#{@str} is not enclosed in quotes"
+    end
+
+    def description
+      "a string enclosed in quotes"
+    end
+  end
+
+  def quoted(str_matcher = nil)
+    return Quoted.new.and(str_matcher) if str_matcher
+    Quoted.new
+  end
+
+  class OarProperties
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def initialize(oar_properties_matchers)
+      @oar_properties_matchers = oar_properties_matchers
+      @oar_properties_array_matcher = match_array(oar_properties_matchers)
+    end
+
+    def matches?(properties)
+      clean_properties = properties.split(/\s+(?:(?:AND)|(?:and))\s+/)
+
+      values_match?(@oar_properties_array_matcher, clean_properties)
+    end
+
+    def failure_message
+      @oar_properties_array_matcher.failure_message
+    end
+
+    def description
+      return '' if @oar_properties_matchers.empty?
+      "valid SQL WHERE CLAUSE selecting properties matching #{description_of(@oar_properties_array_matcher)}"
+    end
+  end
+
+  def oar_properties(oar_properties_matchers)
+    OarProperties.new(oar_properties_matchers)
+  end
+
+  class OarResources
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def initialize(oar_properties_matcher, oar_hierarchy_matcher)
+      @oar_properties_matcher = oar_properties_matcher
+      @oar_hierarchy_matcher = oar_hierarchy_matcher
+    end
+
+    def matches?(string)
+      pattern = <<~'REGEXP'
+        (?:"|')? # Optional quote
+        \s*+     # Possessive space matching until optional {
+        (?:\{\s*(?<properties>.*?)\s*\})? # Optionally catches properties in brackets {}
+                                          # Lazy .*? matcher is used to consume
+                                          # as much surrounding spaces as possible.
+                                          # Note that properties can include spaces.
+        \s*+     # Possessive space matching until optional / and hosts
+        (?<hierarchy>\/?[^\s"']*+) # Possessive matching of anything that does not end the resource specification
+        \s*
+        (?:"|')? # Optional quote
+      REGEXP
+
+      # The presence of quotes must be checked using the quoted matcher, here we
+      # just remove them if present.
+      @valid_resources = string.match(/#{pattern}/x)
+      return false unless @valid_resources
+
+      properties = @valid_resources[:properties]
+      properties ||= ""
+
+      unless values_match?(@oar_properties_matcher, properties)
+        @bad_properties = true
+        return false
+      end
+
+      unless values_match?(@oar_hierarchy_matcher, @valid_resources[:hierarchy])
+        @bad_hierarchy = true
+        return false
+      end
+      true
+    end
+
+    def failure_message
+      return "Invalid OAR resources syntax." unless @valid_resources
+      if @bad_properties
+        return @oar_properties_matcher.failure_message
+      end
+      "OAR hierarchy does not match #{description_of(@oar_hierarchy_matcher)}"
+    end
+
+    def description
+      msg = "valid OAR resources matching {#{description_of(@oar_properties_matcher)}}"
+      msg += "#{description_of(@oar_hierarchy_matcher)}" unless @oar_hierarchy_matcher == ""
+      msg
+    end
+  end
+
+  def oar_resources(oar_properties_matchers, oar_hierarchy_matcher)
+    quoted(OarResources.new(oar_properties_matchers, oar_hierarchy_matcher))
+  end
 end
 
 describe OodCore::Job::Adapters::Oar2 do
@@ -960,10 +1074,12 @@ describe OodCore::Job::Adapters::Oar2 do
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
         include(
-          [eq('-p').or(eq('--property')), 'gpu_count=4']
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([match(/gpu_count\s*>=\s*4/)]), '')]
         ).or(
           include(
-            [eq('-l').or(eq('--resource')), '"{gpu_count=4}"']
+            [
+                eq('-p').or(eq('--property')), quoted(oar_properties([match(/gpu_count\s*>=\s*4/)]))
+            ]
           )
         ),
         a_path_to_an_executable_file.and(
@@ -982,7 +1098,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '"/core=18"']),
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/core=18")]),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -999,7 +1115,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '"/core=18"']),
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/core=18")]),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -1016,7 +1132,7 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '"/host=4"']),
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4")]),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -1033,7 +1149,28 @@ describe OodCore::Job::Adapters::Oar2 do
         )
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
-        include([eq('-l').or(eq('--resource')), '"/host=4/core=8"']),
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4/core=8")]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    # Checks correct ordering of resources
+    it 'submits a job with native nodes and script cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: { resources: { nodes: 4 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4/core=8")]),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -1089,12 +1226,14 @@ describe OodCore::Job::Adapters::Oar2 do
       ).to eq('12')
       expect(oar2).to have_received(:oarsub).with(
         include(
-          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-t').or(eq('--type')), 'deploy']
         ),
         a_valid_kadeploy_command('debian13-std-custom', script)
       )
     end
 
+    # Checks if core requirements is converted into the core_count >= *
+    # property, as we can only reserve complete hosts in the kadeploy mode
     it 'submits a job with a native kadeploy environment and native cores' do
       expect(
         adapter.submit(
@@ -1110,12 +1249,82 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oarsub).with(
         include(
           [eq('-t').or(eq('--type')), 'deploy'],
-          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*\"")]
-        ),
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([match(/core_count\s*>=\s*8/)]), '')]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([match(/core_count\s*>=\s*8/)]))]
+        )),
         a_valid_kadeploy_command('debian13-std-custom', script)
       )
     end
 
+    it 'submits a job with a native kadeploy environment and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            gpus_per_node: 4,
+            native: {
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([match(/gpu_count\s*>=\s*4/)]), '')]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([match(/gpu_count\s*>=\s*4/)]))]
+        )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    # Checks if core and gpus conditions are well combined into properties
+    it 'submits a job with a native kadeploy environment, native cores and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            gpus_per_node: 4,
+            native: {
+              resources: { cores: 8 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [
+            eq('-l').or(eq('--resource')),
+            oar_resources(
+              oar_properties([
+                match(/core_count\s*>=\s*8/),
+                match(/gpu_count\s*>=\s*4/)
+              ]),
+              '' 
+            )
+          ]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [
+            eq('-p').or(eq('--property')),
+            quoted(oar_properties([
+              match(/core_count\s*>=\s*8/),
+              match(/gpu_count\s*>=\s*4/)
+            ]))
+          ]
+        )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    # Checks if core requirements is converted into the core_count >= *
+    # property, as we can only reserve complete hosts in the kadeploy mode
     it 'submits a job with a native kadeploy environment and script cores' do
       expect(
         adapter.submit(
@@ -1131,8 +1340,47 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oarsub).with(
         include(
           [eq('-t').or(eq('--type')), 'deploy'],
-          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*\"")]
-        ),
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([match(/core_count\s*>=\s*8/)]), "")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties(match(/core_count\s*>=\s*8/)))]
+        )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    # Checks if core and gpus conditions are well combined into properties
+    it 'submits a job with a native kadeploy environment, script cores and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            gpus_per_node: 4,
+            native: {
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(
+            oar_properties([
+              match(/core_count\s*>=\s*8/),
+              match(/gpu_count\s*>=\s*4/)
+            ]),
+            '' 
+          )]
+        ).or(include(
+            [eq('-t').or(eq('--type')), 'deploy'],
+            [eq('-p').or(eq('--property')), quoted(oar_properties([
+                match(/core_count\s*>=\s*8/),
+                match(/gpu_count\s*>=\s*4/)
+              ]))
+            ]
+          )),
         a_valid_kadeploy_command('debian13-std-custom', script)
       )
     end
@@ -1153,18 +1401,25 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oarsub).with(
         include(
           [eq('-t').or(eq('--type')), 'deploy'],
-          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*/host=2\"")]
-        ),
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([
+            match(/core_count\s*>=\s*8/)
+          ]), "/host=2")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([
+            match(/core_count\s*>=\s*8/)
+          ]))],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
+          )),
         a_valid_kadeploy_command('debian13-std-custom', script)
       )
     end
 
-    it 'submits a job with a native kadeploy environment and native nodes and cores' do
+    it 'submits a job with a native kadeploy environment, nodes and native cores' do
       expect(
         adapter.submit(
           OodCore::Job::Script.new(
             content: script,
-            cores: 8,
             native: {
               resources: { nodes: 2, cores: 8 },
               kadeploy: { environment: 'debian13-std-custom' }
@@ -1175,8 +1430,16 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oarsub).with(
         include(
           [eq('-t').or(eq('--type')), 'deploy'],
-          [eq('-l').or(eq('--resource')), match("\"\{\s*core_count\s*>=\s*8\s*\}\s*/host=2\"")]
-        ),
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([
+            match(/core_count\s*>=\s*8/)
+          ]), "/host=2")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([
+            match(/core_count\s*>=\s*8/)
+          ]))],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
+          )),
         a_valid_kadeploy_command('debian13-std-custom', script)
       )
     end
