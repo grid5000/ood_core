@@ -1139,6 +1139,25 @@ describe OodCore::Job::Adapters::Oar2 do
       )
     end
 
+    it 'submits a job with native gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { gpus: 4 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), '/gpu=4')]
+        ),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
     it 'submits a job with native nodes and cores' do
       expect(
         adapter.submit(
@@ -1171,6 +1190,99 @@ describe OodCore::Job::Adapters::Oar2 do
       expect(oar2).to have_received(:oarsub).with(
         # Checks correct ordering of resources
         include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4/core=8")]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with script cores and native gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: { resources: { gpus: 4 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/core=8/gpu=4")]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with native cores and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { cores: 8, gpus: 4 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/core=8/gpu=4")]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with native nodes and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { nodes: 4, gpus: 8 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4/gpu=8")]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    it 'submits a job with native nodes, cores and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: { resources: { nodes: 4, cores: 8, gpus: 2 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4/core=8/gpu=2")]),
+        a_path_to_an_executable_file.and(
+          a_path_to_a_file_with_content(script)
+        )
+      )
+    end
+
+    # Checks correct ordering of resources
+    it 'submits a job with native nodes, script cores and native gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: { resources: { nodes: 4, gpus: 2 } }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        # Checks correct ordering of resources
+        include([eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=4/core=8/gpu=2")]),
         a_path_to_an_executable_file.and(
           a_path_to_a_file_with_content(script)
         )
@@ -1258,13 +1370,15 @@ describe OodCore::Job::Adapters::Oar2 do
       )
     end
 
-    it 'submits a job with a native kadeploy environment and gpus' do
+    # Checks if gpus requirements is converted into the gpu_count >= *
+    # property, as we can only reserve complete hosts in the kadeploy mode
+    it 'submits a job with a native kadeploy environment and native gpus' do
       expect(
         adapter.submit(
           OodCore::Job::Script.new(
             content: script,
-            gpus_per_node: 4,
             native: {
+              resources: { gpus: 4 },
               kadeploy: { environment: 'debian13-std-custom' }
             }
           )
@@ -1283,7 +1397,7 @@ describe OodCore::Job::Adapters::Oar2 do
     end
 
     # Checks if core and gpus conditions are well combined into properties
-    it 'submits a job with a native kadeploy environment, native cores and gpus' do
+    it 'submits a job with a native kadeploy environment, native cores and gpus per node' do
       expect(
         adapter.submit(
           OodCore::Job::Script.new(
@@ -1291,6 +1405,48 @@ describe OodCore::Job::Adapters::Oar2 do
             gpus_per_node: 4,
             native: {
               resources: { cores: 8 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [
+            eq('-l').or(eq('--resource')),
+            oar_resources(
+              oar_properties([
+                match(/core_count\s*>=\s*8/),
+                match(/gpu_count\s*>=\s*4/)
+              ]),
+              '' 
+            )
+          ]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [
+            eq('-p').or(eq('--property')),
+            quoted(oar_properties([
+              match(/core_count\s*>=\s*8/),
+              match(/gpu_count\s*>=\s*4/)
+            ]))
+          ]
+        )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    # Checks if gpus requirements is converted into the gpu_count >= *
+    # property, as we can only reserve complete hosts in the kadeploy mode. Also
+    # checks that core_count >= and gpu_count >= conditions are well combined.
+    it 'submits a job with a native kadeploy environment, native cores and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              resources: { cores: 8, gpus: 4 },
               kadeploy: { environment: 'debian13-std-custom' }
             }
           )
@@ -1350,7 +1506,7 @@ describe OodCore::Job::Adapters::Oar2 do
     end
 
     # Checks if core and gpus conditions are well combined into properties
-    it 'submits a job with a native kadeploy environment, script cores and gpus' do
+    it 'submits a job with a native kadeploy environment, script cores and gpus per node' do
       expect(
         adapter.submit(
           OodCore::Job::Script.new(
@@ -1358,6 +1514,44 @@ describe OodCore::Job::Adapters::Oar2 do
             cores: 8,
             gpus_per_node: 4,
             native: {
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(
+            oar_properties([
+              match(/core_count\s*>=\s*8/),
+              match(/gpu_count\s*>=\s*4/)
+            ]),
+            '' 
+          )]
+        ).or(include(
+            [eq('-t').or(eq('--type')), 'deploy'],
+            [eq('-p').or(eq('--property')), quoted(oar_properties([
+                match(/core_count\s*>=\s*8/),
+                match(/gpu_count\s*>=\s*4/)
+              ]))
+            ]
+          )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    # Checks if gpus requirements is converted into the gpu_count >= *
+    # property, as we can only reserve complete hosts in the kadeploy mode. Also
+    # checks that core_count >= and gpu_count >= conditions are well combined.
+    it 'submits a job with a native kadeploy environment, script cores and native gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: {
+              resources: { gpus: 4 },
               kadeploy: { environment: 'debian13-std-custom' }
             }
           )
@@ -1437,6 +1631,127 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('-t').or(eq('--type')), 'deploy'],
           [eq('-p').or(eq('--property')), quoted(oar_properties([
             match(/core_count\s*>=\s*8/)
+          ]))],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
+          )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment, nodes and native gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              resources: { nodes: 2, gpus: 8 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([
+            match(/gpu_count\s*>=\s*8/)
+          ]), "/host=2")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([
+            match(/gpu_count\s*>=\s*8/)
+          ]))],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
+          )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment, nodes, script cores and native gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            cores: 8,
+            native: {
+              resources: { nodes: 2, gpus: 4 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([
+            match(/core_count\s*>=\s*8/),
+            match(/gpu_count\s*>=\s*4/)
+          ]), "/host=2")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([
+            match(/core_count\s*>=\s*8/),
+            match(/gpu_count\s*>=\s*4/)
+          ]))],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
+          )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment, nodes and native cores' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              resources: { nodes: 2, cores: 8 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([
+            match(/core_count\s*>=\s*8/)
+          ]), "/host=2")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([
+            match(/core_count\s*>=\s*8/)
+          ]))],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
+          )),
+        a_valid_kadeploy_command('debian13-std-custom', script)
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment, nodes, native cores and gpus' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              resources: { nodes: 2, cores: 8, gpus: 4 },
+              kadeploy: { environment: 'debian13-std-custom' }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-l').or(eq('--resource')), oar_resources(oar_properties([
+            match(/core_count\s*>=\s*8/),
+            match(/gpu_count\s*>=\s*4/)
+          ]), "/host=2")]
+        ).or(include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+          [eq('-p').or(eq('--property')), quoted(oar_properties([
+            match(/core_count\s*>=\s*8/),
+            match(/gpu_count\s*>=\s*4/)
           ]))],
           [eq('-l').or(eq('--resource')), oar_resources(oar_properties([]), "/host=2")]
           )),

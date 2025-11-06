@@ -135,14 +135,17 @@ module OodCore
 
           resources = ''
           types = []
-          native_cores = script.native.dig(:resources, :cores) if script.native
-          kadeploy_environment = script.native.dig(:kadeploy, :environment) if script.native
           properties = []
           if script.native
+            nodes = script.native.dig(:resources, :nodes)
+            native_cores = script.native.dig(:resources, :cores)
+            native_gpus = script.native.dig(:resources, :gpus)
+            kadeploy_environment = script.native.dig(:kadeploy, :environment)
+
             types = script.native[:type].delete(' ').split(',') if script.native[:type]
 
-            environment = script.native.dig(:kadeploy, :environment)
-            if environment
+            resources += "/host=#{nodes}" if nodes
+            if kadeploy_environment
               types.append('deploy')
 
               cd_workdir = ''
@@ -155,16 +158,27 @@ module OodCore
               elsif native_cores
                 properties << "core_count >= #{native_cores}"
               end
-              command = "kadeploy3 #{environment} "
+              if native_gpus
+                properties << "gpu_count >= #{native_gpus}"
+              end
+              command = "kadeploy3 #{kadeploy_environment} "
               user = script.native.dig(:kadeploy, :env_user)
               command += "-u #{user} " if user
               command += "-s #{kadeploy_script_file.path}"
+            else
+              if native_cores
+                resources += "/core=#{native_cores}"
+              elsif script.cores
+                resources += "/core=#{script.cores}"
+              end
+              if native_gpus
+                resources += "/gpu=#{native_gpus}"
+              end
             end
-            nodes = script.native.dig(:resources, :nodes)
-            resources += "/host=#{nodes}" if nodes
-            resources += "/core=#{native_cores}" if native_cores && !script.cores && !kadeploy_environment
+          else
+            # No native
+            resources += "/core=#{script.cores}" if script.cores
           end
-          resources += "/core=#{script.cores}" if script.cores && !kadeploy_environment
           resources += ",walltime=#{format_walltime(script.wall_time)}" if script.wall_time
 
           oar_args.append ['--resource', "\"#{resources}\""] unless resources.empty?
