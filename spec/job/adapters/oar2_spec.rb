@@ -689,23 +689,7 @@ describe OodCore::Job::Adapters::Oar2 do
       end
     end
 
-    context "with running jobs" do
-      before do
-        # 6 Nodes in total
-        # - 2 Suspected
-        # - 2 Reserved
-        # 12 Cores total (2 by node)
-        # - 3 Reserved (2 on fcm-1, 1 on fcm-2)
-        # 2 GPUs on each fcm node
-        # - 1 core attached to the GPU on node fcm-2 is reserved, others are free
-        allow(oar2).to receive(:oarnodes).and_return(
-          File.read('spec/fixtures/output/oar2/oarnodes.json')
-        )
-        allow(oar2).to receive(:oarstat).and_return(
-          File.read('spec/fixtures/output/oar2/oarstat.json')
-        )
-      end
-
+    shared_examples "examples with running jobs" do
       it "returns active nodes" do
         # Nodes that could be reserved (no job running)
         expect(adapter.cluster_info.active_nodes).to eq(2)
@@ -733,6 +717,51 @@ describe OodCore::Job::Adapters::Oar2 do
       it "returns total gpus" do
         expect(adapter.cluster_info.total_gpus).to eq(4)
       end
+    end
+
+    context "with running jobs" do
+      before do
+        # 6 Nodes in total
+        # - 2 Suspected
+        # - 2 Reserved
+        # 12 Cores total (2 by node)
+        # - 3 Reserved (2 on fcm-1, 1 on fcm-2)
+        # 2 GPUs on each fcm node
+        # - 1 core attached to the GPU on node fcm-2 is reserved, others are free
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        allow(oar2).to receive(:oarstat).and_return(
+          File.read('spec/fixtures/output/oar2/oarstat.json')
+        )
+      end
+
+      include_examples "examples with running jobs"
+    end
+
+    context "with assigned resource ids that do not correspond to cores" do
+      before do
+        # 6 Nodes in total
+        # - 2 Suspected
+        # - 2 Reserved
+        # 12 Cores total (2 by node)
+        # - 3 Reserved (2 on fcm-1, 1 on fcm-2)
+        # 2 GPUs on each fcm node
+        # - 1 core attached to the GPU on node fcm-2 is reserved, others are free
+        allow(oar2).to receive(:oarnodes).and_return(
+          File.read('spec/fixtures/output/oar2/oarnodes.json')
+        )
+        # Adds an "unknown" resource id to job 10
+        oarstat = JSON.parse(
+          File.read('spec/fixtures/output/oar2/oarstat.json')
+        )
+        oarstat["10"]["assigned_resources"] << 666
+        allow(oar2).to receive(:oarstat).and_return(
+          JSON.dump(oarstat)
+        )
+      end
+
+      include_examples "examples with running jobs"
     end
   end
 

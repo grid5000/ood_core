@@ -72,12 +72,16 @@ module OodCore
           end
           oarstat.each_value do |job|
             job['assigned_resources'].each do |resource_id|
+              core = available_cores[resource_id.to_s]
+              next unless core
+
+              # Only if the resource corresponds to a core
               active_cores += 1
-              active_nodes.add(available_cores[resource_id.to_s]['host'])
-              active_gpus.add(available_cores[resource_id.to_s]['gpu'])
+              active_nodes.add(core['host']) # A node is considered active if at least one of its cores is active
+              active_gpus.add(core['gpu']) # nil if the core is not bound to a GPU
             end
           end
-          active_gpus.delete(nil)
+          active_gpus.delete(nil) # Removes nil value added for each core not bound to a GPU
 
           ClusterInfo.new(
             active_nodes: active_nodes.length,
