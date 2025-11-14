@@ -155,7 +155,24 @@ module OodCore
               cd_workdir = ''
               cd_workdir = "cd #{script.workdir};" if script.workdir
               kadeploy_script_file = kadeploy_file(script.workdir, rd_key)
-              kadeploy_script_file.write("ssh `head -n 1 $OAR_NODEFILE` \"#{cd_workdir}#{command}\"")
+              kadeploy_script_file.write(
+                <<~KADEPLOY
+                  RETRY=0
+                  HEAD_NODE=`head -n 1 $OAR_NODEFILE`
+                  until ssh -o PasswordAuthentication=no $HEAD_NODE exit
+                  do
+                    RETRY=$RETRY+1
+                    if [[ $RETRY == 10 ]]
+                    then
+                      echo "Could not connect to $HEAD_NODE after 10 tries, exiting." >&2
+                      exit 1
+                    fi
+                    echo "Could not connect to $HEAD_NODE, retry in 5s." >&2
+                    sleep 5
+                  done
+                  ssh -o PasswordAuthentication=no $HEAD_NODE "#{cd_workdir}#{command}"
+                KADEPLOY
+              )
               kadeploy_script_file.close
               if script.cores
                 properties << "core_count >= #{script.cores}"
