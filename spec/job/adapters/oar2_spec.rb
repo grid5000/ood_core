@@ -162,73 +162,102 @@ module Oar2Matchers
     StringWithCapturesMatching.new(regexp, matchers)
   end
 
+  class CommandWithArgs
+    include RSpec::Matchers
+    include RSpec::Matchers::Composable
+
+    def initialize(command_name, positional_arguments, optional_arguments)
+      @expected_command_name = command_name
+      @expected_positional_arguments = positional_arguments
+      @expected_optional_arguments = optional_arguments
+      @expected_command_line = description_of(@expected_command_name)
+      @expected_command_line << ' '
+      @expected_command_line << description_of(@expected_positional_arguments)
+      @expected_command_line << ' '
+      @expected_command_line << description_of(@expected_optional_arguments)
+    end
+
+    def matches?(command_line)
+      @command_line = command_line
+      tokens = command_line.split(/\s+/)
+      @positional_arguments = []
+      @optional_arguments = []
+      if tokens.length.positive?
+        @command_name = tokens[0]
+        i = 1
+        while i < tokens.length
+          if tokens[i][0] == '-'
+            arg = [tokens[i]]
+            i+=1
+            if i < tokens.length
+              unless tokens[i][0] == '-'
+                arg.append(tokens[i])
+                i+=1
+              end
+            end
+            @optional_arguments.append(arg)
+          else
+            @positional_arguments.append(tokens[i])
+            i+=1
+          end
+        end
+      end
+      values_match?(@expected_command_name, @command_name) &&\
+        values_match?(@expected_positional_arguments, @positional_arguments) &&\
+          values_match?(@expected_optional_arguments, @optional_arguments)
+    end
+
+    def failure_message
+      "#{@command_line} does not match #{@expected_command_line}"
+    end
+
+    def description
+      "a command line matching #{@expected_command_line}"
+    end
+  end
+
   class KadeployCommand
     include RSpec::Matchers
     include RSpec::Matchers::Composable
     SCRIPT_PATH_MATCHER = '([\/a-zA-Z0-9_\-\.]+)'.freeze
 
-    def initialize(kadeploy_environment, script, workdir = nil, user = nil)
+    def initialize(kadeploy_environment, script, workdir: nil, user: nil)
       @expected_kadeploy_environment = kadeploy_environment
       @expected_script = script
 
+      expected_optional_arguments = [[
+        eq('-s').or(eq('--script')),
+        PathToExecutable.new.and(
+          PathToFileWithContent.new(
+            StringWithCapturesMatching.new(
+              # The .* matches any args required for the ssh command, that
+              # would be too complicated to test here as it might require
+              # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
+              if workdir
+                /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
+              else
+                /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
+              end,
+              [
+                PathToExecutable.new.and(
+                  PathToFileWithContent.new(@expected_script)
+                )
+              ]
+            )
+          )
+        )
+      ]]
       if user
-        @command_matcher = StringWithCapturesMatching.new(
-          /kadeploy3 #{@expected_kadeploy_environment} (?:(?:-u)|(?:--env-user)) "?(.*)"? (?:(?:-s)|(?:--script)) "?(.*)"?/,
-          [
-            # First matching group expectatio (user)
-            eq(user),
-            # Second matching group expectation (script)
-            PathToExecutable.new.and(
-              PathToFileWithContent.new(
-                StringWithCapturesMatching.new(
-                  # The .* matches any args required for the ssh command, that
-                  # would be too complicated to test here as it might require
-                  # contextual bash execution, such as `head -n 1 $OAR_NODEFILE`
-                  if workdir
-                    /^ssh .* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/
-                  else
-                    /^ssh .* "?#{SCRIPT_PATH_MATCHER}"?$/
-                  end,
-                  [
-                    PathToExecutable.new.and(
-                      PathToFileWithContent.new(@expected_script)
-                    )
-                  ]
-                )
-              )
-            )
-          ]
-        )
-      else
-        @command_matcher = StringWithCapturesMatching.new(
-          /kadeploy3 #{@expected_kadeploy_environment} (?:(?:-s)|(?:--script)) "?(.*)"?/,
-          [
-            PathToExecutable.new.and(
-              PathToFileWithContent.new(
-                StringWithCapturesMatching.new(
-                  # The [^\n]* expression (anything except a new line) matches
-                  # any args required for the ssh command, that would be too
-                  # complicated to test here as it might require contextual bash
-                  # execution, such as `head -n 1 $OAR_NODEFILE` Moreover, we
-                  # just check that the required command is included in the
-                  # script, but we don't enforce the whole content of the
-                  # script.
-                  if workdir
-                    /^\s*ssh [^\n]* "cd #{workdir};#{SCRIPT_PATH_MATCHER}"$/m
-                  else
-                    /^\s*ssh [^\n]* "?#{SCRIPT_PATH_MATCHER}"?$/m
-                  end,
-                  [
-                    PathToExecutable.new.and(
-                      PathToFileWithContent.new(@expected_script)
-                    )
-                  ]
-                )
-              )
-            )
-          ]
-        )
+        expected_optional_arguments.append([
+          eq('-u').or(eq('--env-user')),
+          user
+        ])
       end
+      @command_matcher = CommandWithArgs.new(
+        "kadeploy3",
+        [@expected_kadeploy_environment],
+        include(*expected_optional_arguments)
+      )
     end
 
     def matches?(command)
@@ -250,8 +279,8 @@ module Oar2Matchers
     end
   end
 
-  def a_valid_kadeploy_command(environment, script, workdir = nil, user = nil)
-    KadeployCommand.new(environment, script, workdir, user)
+  def a_valid_kadeploy_command(environment, script, workdir: nil, user: nil)
+    KadeployCommand.new(environment, script, workdir:, user:)
   end
 
   class Quoted
@@ -1805,7 +1834,7 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('-t').or(eq('--type')), 'deploy'],
           [eq('--directory').or(eq('-d')), test_workdir]
         ),
-        a_valid_kadeploy_command('debian13-std-custom', script, test_workdir)
+        a_valid_kadeploy_command('debian13-std-custom', script, workdir: test_workdir)
       )
     end
 
@@ -1827,7 +1856,7 @@ describe OodCore::Job::Adapters::Oar2 do
         include(
           [eq('-t').or(eq('--type')), 'deploy'],
         ),
-        a_valid_kadeploy_command('debian13-std-custom', script, nil, "mock-user")
+        a_valid_kadeploy_command('debian13-std-custom', script, user: "mock-user")
       )
     end
 
@@ -1853,7 +1882,7 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('-t').or(eq('--type')), 'deploy'],
           [eq('--directory').or(eq('-d')), test_workdir]
         ),
-        a_valid_kadeploy_command('debian13-std-custom', script, test_workdir, "mock-user")
+        a_valid_kadeploy_command('debian13-std-custom', script, workdir: test_workdir, user: "mock-user")
       )
     end
 
