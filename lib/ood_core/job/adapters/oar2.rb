@@ -185,6 +185,10 @@ module OodCore
               command = "kadeploy3 #{kadeploy_environment} "
               user = script.native.dig(:kadeploy, :env_user)
               command += "-u #{user} " if user
+              version = script.native.dig(:kadeploy, :env_version)
+              command += "--env-version #{version} " if version
+              arch = script.native.dig(:kadeploy, :env_arch)
+              command += "--env-arch #{arch} " if arch
               command += "-s #{kadeploy_script_file.path}"
             else
               if native_cores

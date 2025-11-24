@@ -221,7 +221,7 @@ module Oar2Matchers
     include RSpec::Matchers::Composable
     SCRIPT_PATH_MATCHER = '([\/a-zA-Z0-9_\-\.]+)'.freeze
 
-    def initialize(kadeploy_environment, script, workdir: nil, user: nil)
+    def initialize(kadeploy_environment, script, workdir: nil, user: nil, version: nil, arch: nil)
       @expected_kadeploy_environment = kadeploy_environment
       @expected_script = script
 
@@ -253,6 +253,18 @@ module Oar2Matchers
           user
         ])
       end
+      if version
+        expected_optional_arguments.append([
+          '--env-version',
+          version
+        ])
+      end
+      if arch
+        expected_optional_arguments.append([
+          '--env-arch',
+          arch
+        ])
+      end
       @command_matcher = CommandWithArgs.new(
         "kadeploy3",
         [@expected_kadeploy_environment],
@@ -279,8 +291,8 @@ module Oar2Matchers
     end
   end
 
-  def a_valid_kadeploy_command(environment, script, workdir: nil, user: nil)
-    KadeployCommand.new(environment, script, workdir:, user:)
+  def a_valid_kadeploy_command(environment, script, workdir: nil, user: nil, version: nil, arch: nil)
+    KadeployCommand.new(environment, script, workdir:, user:, version:, arch:)
   end
 
   class Quoted
@@ -1857,6 +1869,74 @@ describe OodCore::Job::Adapters::Oar2 do
           [eq('-t').or(eq('--type')), 'deploy'],
         ),
         a_valid_kadeploy_command('debian13-std-custom', script, user: "mock-user")
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and an env-version' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              kadeploy: {
+                environment: 'debian13-std-custom',
+                env_version: "2025112402"
+              }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script, version: "2025112402")
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and an env-arch' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              kadeploy: {
+                environment: 'debian13-std-custom',
+                env_arch: "arm"
+              }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script, arch: "arm")
+      )
+    end
+
+    it 'submits a job with a native kadeploy environment and all env parameters' do
+      expect(
+        adapter.submit(
+          OodCore::Job::Script.new(
+            content: script,
+            native: {
+              kadeploy: {
+                environment: 'debian13-std-custom',
+                env_user: "mock-user",
+                env_version: "2025112402",
+                env_arch: "arm"
+              }
+            }
+          )
+        )
+      ).to eq('12')
+      expect(oar2).to have_received(:oarsub).with(
+        include(
+          [eq('-t').or(eq('--type')), 'deploy'],
+        ),
+        a_valid_kadeploy_command('debian13-std-custom', script, user: "mock-user", version: "2025112402", arch: "arm")
       )
     end
 
